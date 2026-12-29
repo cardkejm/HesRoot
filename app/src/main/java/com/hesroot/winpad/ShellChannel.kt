@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 cardkejm
+
 package com.hesroot.winpad
 
 import android.content.Context
@@ -97,3 +100,4 @@ object ShellChannel {
         throw RuntimeException("命令超时（${timeoutMs / 1000}s）: ${cmd.take(80)}")
     }
 }
+

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 cardkejm
+
 package com.hesroot.winpad.shell;
 
 import java.io.ByteArrayOutputStream;
@@ -139,3 +142,4 @@ public final class ShellDaemon {
         }
     }
 }
+

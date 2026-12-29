@@ -1,13 +1,15 @@
 # HesRoot
 
-**HONOR WIN Pad（HES-W00）临时 Root 工具（Android App）** · 个人研究用
+**HONOR WIN Pad（HES-W00）临时 Root 工具（Android App）** · 个人研究用 · [![License: MIT](https://img.shields.io/badge/License-MIT-2fd7ae.svg)](LICENSE)
 
 - 8 条内核提权链（全部内存利用，**不写分区、不解 BL、重启即恢复**）
-- 内置 shell 服务（`app_process`，uid 2000）—— **不用装 Stellar / Shizuku**；装了 Shizuku 也可以走 Shizuku 通道
-- 支持 KernelSU 官方 3.3.2 / SukiSU Nova 3.0.0 管理器
-- 深色卡片 UI + 横屏双栏
-- 实时状态：授权通道 / 提权状态 / SELinux / **开机时长**；143204 的「开机 ≥120 秒」门限带倒计时 / 已满足
-- 自动「管理器识别修复」（Crowning manager）
+- 内置 shell 服务（`app_process`，uid 2000）—— **不用装 Stellar / Shizuku**；装了 Shizuku 也可走 Shizuku 通道
+- 支持 KernelSU 官方 3.3.2 / SukiSU Nova 3.0.0 管理器，自动「管理器识别修复」（Crowning manager）
+- 深色卡片 UI + 横屏双栏 + 应用图标
+- 实时状态：**状态大卡（未提权/已提权）+ 授权通道 / SELinux / 开机时长**，500ms 轮询、约 1s 后台合并探测
+- 143204 的「开机 ≥120 秒」门限带 **倒计时 / 已满足 ✓**
+- **🧹 清理提权痕迹**：清 `/data/local/tmp` 临时文件、`/data/adb` KernelSU 用户态残留（有 root 时）、App stage 缓存
+- 开源（MIT）：源码链接 + 方案来源在 App 的「来源 / 关于」卡里
 
 > ⚠️ 仅供自有或已获授权的设备做安全研究。临时 root **仅本次开机有效**，重启失效。
 > 部分链未命中可能导致设备卡死或重启（重启后恢复）；**请勿在重要数据未备份时使用**。
@@ -15,12 +17,21 @@
 
 ![main](docs/screenshot-main.png)
 
+## v1.7.1 更新
+
+- **UI 重做**：状态大卡（`● 未提权` / `● 已提权 → KernelSU 官方 3.3.2`）+ 3 个数据格（授权通道 / SELinux / 开机时长）
+- **提权链 2 列磁贴**（8 条链一屏看完）+ 选中链说明；143204 磁贴实时显示「还需 N 秒 / 已满足 ✓」
+- **状态刷新提速**：主轮询 2s → **500ms**；SELinux/模块/su 探测 6s → **~1s**（合并为一次 shell 调用）
+- **日志可滚动**（横屏用 ScrollView 包住）并自动滚到底部；忙碌时按钮变「⏳ 提权中…」
+- **🧹 清理痕迹** 按钮（确认弹窗后执行；参照 HWP240yes 的「清理提权文件」并补 `/data/adb` 残留）
+- 许可证：**MIT**（LICENSE 纯 MIT 文本；源文件加 SPDX 头；App 关于卡也显示许可 / NOTICE）
+
 ## 支持的环境
 
 | 项 | 值 |
 | --- | --- |
 | 机型 | HONOR WIN Pad **HES-W00**（HNHES-Q） |
-| 系统 | MagicOS 11.0.0.130 (Android 17, SDK 37) —— 11.0.0.125 同内核也可（白名单按内核串） |
+| 系统 | MagicOS 11.0.0.130 (Android 17, SDK 37)；11.0.0.125 同内核也可 |
 | 内核 | `6.12.81-android16-6-g890797cbdad4-abogki586174351-4k` |
 | 管理器 | KernelSU 官方 3.3.2（`me.weishu.kernelsu`）· SukiSU Nova 3.0.0（`com.sukisu.nova`） |
 | shell 通道 | 内置 shell 服务（adb 启动 `start.sh`）/ Shizuku（已装并授权时自动优先） |
@@ -40,13 +51,13 @@
 
 说明：
 
-- 每轮测试都是**先重启再测**；测完最后一次重启 → Enforcing、kernelsu 0、`su` 不存在 → **重启恢复正常**。
+- 每轮测试**先重启再测**；测完重启 → Enforcing、kernelsu 0、`su` 不存在 → **重启恢复正常**。
 - 143204 / 97935 是「一次机会」链（未命中须重启，且请勿强杀相关进程）；选它们会弹确认框。
 - 详细调研记录见 [docs/chains-research.md](docs/chains-research.md)。
 
 ## 用法
 
-1. 安装 APK（release 里下载，或自己 build）。
+1. 安装 APK（[Releases](https://github.com/cardkejm/HesRoot/releases) 下载，或自己 build）。
 2. 打开 App → 「① 连接通道」：
    - **adb（推荐）**：电脑上执行一次（每次开机执行一次）：
      ```bash
@@ -55,9 +66,20 @@
      （App 里有「复制 adb 启动命令」按钮）
    - 或者装 **Shizuku** 并启动服务，然后点「获取 Shizuku 权限」授权。
 3. 选管理器 → 选提权链（默认 99491）→ 点 **一键提权** → 看日志。
-4. 成功后管理器中显示「工作中」；「提权状态」会显示 `已提权 → KernelSU 官方 3.3.2`。
+4. 成功后管理器显示「工作中」；状态大卡变为 `已提权`。
 
 > 为什么还要 adb 一次：没有 root 的 App 拿不到 uid 2000 的 shell，必须由 adb 把内置 shell 服务拉起来（Shizuku 也是这个原理）。
+
+### 🧹 清理提权痕迹
+
+点「🧹 清理痕迹」→ 确认后：
+
+- 删 `/data/local/tmp` 下的提权临时文件（`winpad-ksu`、`winpad-hb`、`winpad-97935`、`hnubl-99491`、`hesroot*`、`cve*` 日志、`x143466*`、`ksu*` 等）
+- 有 root 时删 `/data/adb` 下的 KernelSU 用户态残留（`ksud`、`ksu/`、`modules/`、`service.d/` 等）
+- 删 App 的 `stage` 缓存
+
+不会删除：已安装的管理器 App；已加载的内核模块（**不要 `ksud unload`**，重启后自动消失）。
+清理后 root 的 su 会失效（`/data/adb/ksud` 被删）；要继续用 root 请重启后再提权。
 
 ## 构建
 
@@ -77,7 +99,7 @@ gradle -p . :app:assembleDebug
 ## 源码结构
 
 ```
-app/src/main/java/com/hesroot/winpad/MainActivity.kt   主界面 / 状态 / 提权流程 / 8 链
+app/src/main/java/com/hesroot/winpad/MainActivity.kt   主界面 / 状态 / 提权流程 / 8 链 / 清理
 app/src/main/java/com/hesroot/winpad/ShellChannel.kt   App 侧文件 IPC（写 req / 等 resp）
 app/src/main/java/com/hesroot/winpad/shell/ShellDaemon.java  内置 shell 服务（app_process, uid 2000）
 app/src/main/assets/kit/                               提权链资产（chain.sh、各 CVE 二进制、ksu 模板）
@@ -100,4 +122,5 @@ app/src/main/assets/kit/hoc/                           HOneClick 99491-125 实�
 
 ## 许可
 
-本仓库自有代码用 MIT（见 [LICENSE](LICENSE)）；随附的第三方二进制 / 模板（KernelSU、SukiSU Nova、各 CVE 链资产等）版权归各自作者，遵循其原许可（见 [NOTICE.md](NOTICE.md)）。
+本仓库自有代码用 **MIT**（见 [LICENSE](LICENSE)，源文件带 `SPDX-License-Identifier: MIT`）。
+随附的第三方二进制 / 模板（KernelSU、SukiSU Nova、各 CVE 链资产等）版权归各自作者，遵循其原许可（见 [NOTICE.md](NOTICE.md)）。

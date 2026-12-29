@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 cardkejm
+
 package com.hesroot.winpad
 
 import android.app.Activity
@@ -92,30 +95,34 @@ class MainActivity : Activity() {
     private val pool = Executors.newSingleThreadExecutor()
 
     private lateinit var logView: TextView
+    private var logScroll: ScrollView? = null
     private lateinit var rootBtn: TextView
-    private lateinit var managerGroup: RadioGroup
-    private lateinit var chainGroup: RadioGroup
     private lateinit var cmdView: TextView
-    private lateinit var chipChannel: TextView
-    private lateinit var chipRoot: TextView
-    private lateinit var chipSel: TextView
-    private lateinit var bootValue: TextView
-    private lateinit var rb143204: RadioButton
+    private lateinit var heroDot: TextView
+    private lateinit var heroTitle: TextView
+    private lateinit var heroSub: TextView
+    private lateinit var tileChannel: TextView
+    private lateinit var tileSel: TextView
+    private lateinit var tileBoot: TextView
+    private lateinit var chainDescView: TextView
+    private lateinit var tile143204: TextView
+    private val chainTiles = linkedMapOf<Int, TextView>()
+    private val managerTiles = linkedMapOf<Int, TextView>()
 
     private var selManagerId = ID_MANAGER_KSU
     private var selChainId = ID_CHAIN_99491
 
-    private data class ChainOpt(val id: Int, val code: String, val title: String, val sub: String)
+    private data class ChainOpt(val id: Int, val code: String, val label: String, val tag: String, val desc: String)
 
     private val chainOpts = listOf(
-        ChainOpt(ID_CHAIN_143466, "143466", "CVE-2026-143466 · 快", "IPV6_ADDRFORM UAF · 未命中可安全重试 · 成功后勿杀进程"),
-        ChainOpt(ID_CHAIN_99491, "99491", "CVE-2026-99491 · 稳（推荐）", "rootd 通道 · 30-60 秒 · 本机实测成功 · 可能短暂掉蓝牙"),
-        ChainOpt(ID_CHAIN_99233, "99233", "CVE-2026-99233 · HyperBreak", "tracefs fake-ring 写 cred + UMH finit_module · HWP240yes 默认"),
-        ChainOpt(ID_CHAIN_99235, "99235", "CVE-2026-99235 · HyperBreak", "tracefs hist 写 cred · 借用 99233 的 UHID slide anchor"),
-        ChainOpt(ID_CHAIN_99490, "99490", "CVE-2026-99490 · HyperBreak", "Wacom fake-parse 写 selinux_state/cred · wprobe 取 slide"),
-        ChainOpt(ID_CHAIN_143204, "143204", "CVE-2026-143204 · 两阶段", "P1 Permissive+slide → P2 cap_effective · 单次，未命中须重启"),
-        ChainOpt(ID_CHAIN_97935, "97935", "CVE-2026-97935 · 全程 Enforcing", "tracefs hist UAF · 不翻转 permissive · 单次，未命中须重启"),
-        ChainOpt(ID_CHAIN_HOC, "hoc", "CVE-2026-99491 · HOneClick 125（实验）", "Wacom touch UAF + UHID · tracefs slide · 仅 KernelSU · 未本机验证")
+        ChainOpt(ID_CHAIN_99491, "99491", "CVE-2026-99491", "稳 · 推荐", "rootd 通道 · 30-60 秒 · 本机实测成功 · 可能短暂掉蓝牙"),
+        ChainOpt(ID_CHAIN_143466, "143466", "CVE-2026-143466", "快", "IPV6_ADDRFORM UAF · 未命中可安全重试 · 成功后勿杀进程"),
+        ChainOpt(ID_CHAIN_99233, "99233", "CVE-2026-99233", "HyperBreak", "tracefs fake-ring 写 cred + UMH finit_module · HWP240yes 默认"),
+        ChainOpt(ID_CHAIN_99235, "99235", "CVE-2026-99235", "HyperBreak", "tracefs hist 写 cred · 借用 99233 的 UHID slide anchor"),
+        ChainOpt(ID_CHAIN_99490, "99490", "CVE-2026-99490", "HyperBreak", "Wacom fake-parse 写 selinux_state/cred · wprobe 取 slide"),
+        ChainOpt(ID_CHAIN_143204, "143204", "CVE-2026-143204", "两阶段", "P1 Permissive+slide → P2 cap_effective · 单次，未命中须重启"),
+        ChainOpt(ID_CHAIN_97935, "97935", "CVE-2026-97935", "Enforcing", "tracefs hist UAF · 不翻转 permissive · 单次，未命中须重启"),
+        ChainOpt(ID_CHAIN_HOC, "hoc", "HOneClick 125", "实验", "HOneClick 99491-125：Wacom touch UAF + UHID · 仅 KernelSU · 未本机验证")
     )
 
     private val logBuf = StringBuilder()
@@ -124,7 +131,7 @@ class MainActivity : Activity() {
     private val poller = object : Runnable {
         override fun run() {
             updateStatus()
-            ui.postDelayed(this, 2000)
+            ui.postDelayed(this, 500)
         }
     }
 
@@ -201,6 +208,11 @@ class MainActivity : Activity() {
                     background = rippled(round(0xFF102E2B.toInt(), 12f, 0xFF1F6F5C.toInt()), 0x402FD7AE)
                     setPadding(dp(14), dp(12), dp(14), dp(12))
                 }
+                3 -> {
+                    setTextColor(cWarn)
+                    background = rippled(round(0x1AF5C451.toInt(), 12f, 0x66F5C451.toInt()), 0x40F5C451)
+                    setPadding(dp(12), dp(11), dp(12), dp(11))
+                }
                 else -> {
                     setTextColor(cText)
                     background = rippled(round(0xFF1A2438.toInt(), 12f, cCardStroke), 0x30FFFFFF)
@@ -261,7 +273,7 @@ class MainActivity : Activity() {
     }
 
     private fun buildControls(parent: LinearLayout) {
-        parent.addView(buildDeviceCard())
+        parent.addView(buildHeroCard())
         parent.addView(buildChannelCard())
         parent.addView(buildManagerCard())
         parent.addView(buildChainCard())
@@ -269,61 +281,67 @@ class MainActivity : Activity() {
         rootBtn = button("一键提权", 1) { startRoot() }
         parent.addView(rootBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2); bottomMargin = dp(8) })
 
-        parent.addView(button("打开管理器", 0) {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(button("打开管理器", 0) {
             val pkg = if (selManagerId == ID_MANAGER_SUKISU) "com.sukisu.nova" else "me.weishu.kernelsu"
             if (!launchPkg(pkg)) toast("未安装 $pkg（提权成功后会自动装/修）")
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+        row.addView(button("🧹 清理痕迹", 3) { confirmCleanTraces() },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        parent.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
 
         parent.addView(buildAboutCard())
     }
 
-    private fun buildDeviceCard(): View {
-        val c = card()
-        c.addView(sectionTitle("设备状态"))
-        c.addView(kvRow("型号", "${Build.MODEL} · ${Build.DISPLAY}"))
-        c.addView(kvRow("内核", System.getProperty("os.version") ?: "?", mono = true, size = 11.5f))
-        bootValue = tv("…", 12.5f, cText)
-        val bootRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(2), 0, dp(2))
+    /** 状态大卡：大标题（未提权 / 已提权）+ 3 个统计格（授权通道 / SELinux / 开机时长） */
+    private fun buildHeroCard(): View {
+        val c = card(16)
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        heroDot = TextView(this).apply {
+            text = "●"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+            setTextColor(cMuted)
         }
-        bootRow.addView(tv("开机", 12f, cMuted), LinearLayout.LayoutParams(dp(58), LinearLayout.LayoutParams.WRAP_CONTENT))
-        bootRow.addView(bootValue, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        c.addView(bootRow)
+        top.addView(heroDot)
+        val tcol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        heroTitle = tv("未提权", 21f, cText, true)
+        heroSub = tv("临时 root · 仅本次开机有效", 11.5f, cMuted)
+        tcol.addView(heroTitle)
+        tcol.addView(heroSub)
+        top.addView(tcol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(8) })
+        c.addView(top)
 
-        chipChannel = chip()
-        chipRoot = chip()
-        chipSel = chip()
-        c.addView(chipLine("授权通道", chipChannel))
-        c.addView(chipLine("提权状态", chipRoot))
-        c.addView(chipLine("SELinux", chipSel))
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        tileChannel = tv("…", 12.5f, cText, true)
+        tileSel = tv("…", 12.5f, cText, true)
+        tileBoot = tv("…", 12.5f, cText, true)
+        row.addView(statTile("授权通道", tileChannel), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+        row.addView(statTile("SELinux", tileSel), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+        row.addView(statTile("开机时长", tileBoot), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        c.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+
+        c.addView(tv("${Build.MODEL} · ${Build.DISPLAY} · 内核 ${System.getProperty("os.version") ?: "?"}", 10.5f, cMuted, mono = false).apply {
+            setPadding(0, dp(8), 0, 0)
+        })
         return c
     }
 
-    private fun kvRow(k: String, v: String, mono: Boolean = false, size: Float = 12.5f): View {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(2), 0, dp(2))
+    private fun statTile(label: String, value: TextView): LinearLayout {
+        val t = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(9), dp(7), dp(9), dp(7))
+            background = round(0xFF121C2E.toInt(), 12f, 0xFF233150.toInt())
         }
-        row.addView(tv(k, 12f, cMuted), LinearLayout.LayoutParams(dp(58), LinearLayout.LayoutParams.WRAP_CONTENT))
-        row.addView(tv(v, size, cText, mono = mono), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        return row
+        t.addView(tv(label, 10f, cMuted))
+        t.addView(value)
+        return t
     }
 
-    private fun chip(): TextView = tv("…", 11.5f, cMuted, true).apply {
-        setPadding(dp(10), dp(4), dp(10), dp(4))
-        background = round(0xFF223049.toInt(), 999f)
-    }
-
-    private fun chipLine(label: String, chip: TextView): View {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(3), 0, dp(3))
-        }
-        row.addView(tv(label, 12f, cMuted), LinearLayout.LayoutParams(dp(58), LinearLayout.LayoutParams.WRAP_CONTENT))
-        row.addView(chip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        return row
+    private fun tileBg(): StateListDrawable {
+        val sl = StateListDrawable()
+        sl.addState(intArrayOf(android.R.attr.state_selected), round(0x262FD7AE.toInt(), 12f, 0xCC2FD7AE.toInt()))
+        sl.addState(intArrayOf(), round(0xFF121B2D.toInt(), 12f, 0xFF26334D.toInt()))
+        return sl
     }
 
     private fun buildChannelCard(): View {
@@ -347,6 +365,7 @@ class MainActivity : Activity() {
         row.addView(button("复制 adb 启动命令", 0) { copyCmd() },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
         row.addView(button("刷新状态", 0) {
+            lastProbeAt = 0
             updateStatus()
             toast(if (ShellChannel.daemonAlive(this@MainActivity)) "shell 服务运行中" else "shell 服务未运行")
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -373,59 +392,99 @@ class MainActivity : Activity() {
         return ssb
     }
 
-    private fun optionRow(id: Int, title: String, sub: String): RadioButton {
-        val ssb = optionSpanned(title, sub)
-
-        val sl = StateListDrawable()
-        sl.addState(intArrayOf(android.R.attr.state_checked), round(0x1F2FD7AE.toInt(), 12f, 0x802FD7AE.toInt()))
-        sl.addState(intArrayOf(), round(0xFF121B2D.toInt(), 12f, 0xFF26334D.toInt()))
-
-        return RadioButton(this).apply {
-            this.id = id
-            text = ssb
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setTextColor(cText)
-            setPadding(dp(12), dp(9), dp(12), dp(9))
-            background = sl
-            buttonTintList = ColorStateList(
-                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(cAccent, cMuted)
-            )
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(8)
-            }
-        }
-    }
+    private fun tileTextColor(): ColorStateList = ColorStateList(
+        arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf()),
+        intArrayOf(cAccent, cText)
+    )
 
     private fun buildManagerCard(): View {
         val c = card()
         c.addView(sectionTitle("② 管理器"))
-        managerGroup = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
-        managerGroup.addView(optionRow(ID_MANAGER_KSU, "KernelSU 官方 3.3.2", "me.weishu.kernelsu · 32767"))
-        managerGroup.addView(optionRow(ID_MANAGER_SUKISU, "SukiSU Nova 3.0.0", "com.sukisu.nova · 35000"))
-        managerGroup.check(selManagerId)
-        managerGroup.setOnCheckedChangeListener { _, id -> if (id != -1) selManagerId = id }
-        c.addView(managerGroup)
+        managerTiles.clear()
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(managerTile(ID_MANAGER_KSU, "KernelSU 官方 3.3.2", "me.weishu.kernelsu · 32767"),
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+        row.addView(managerTile(ID_MANAGER_SUKISU, "SukiSU Nova 3.0.0", "com.sukisu.nova · 35000"),
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        c.addView(row)
+        refreshManagerSelection()
         return c
+    }
+
+    private fun managerTile(id: Int, title: String, sub: String): TextView {
+        val t = tv(optionSpanned(title, sub), 12.5f, cText)
+        t.setPadding(dp(10), dp(8), dp(10), dp(8))
+        t.background = tileBg()
+        t.setTextColor(tileTextColor())
+        t.isClickable = true
+        t.setOnClickListener { selManagerId = id; refreshManagerSelection() }
+        managerTiles[id] = t
+        return t
+    }
+
+    private fun refreshManagerSelection() {
+        for ((id, t) in managerTiles) t.isSelected = (id == selManagerId)
     }
 
     private fun buildChainCard(): View {
         val c = card()
         c.addView(sectionTitle("③ 提权链"))
-        chainGroup = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
-        for (o in chainOpts) {
-            val rb = optionRow(o.id, o.title, o.sub)
-            if (o.id == ID_CHAIN_143204) rb143204 = rb
-            chainGroup.addView(rb)
+        chainTiles.clear()
+        var i = 0
+        while (i < chainOpts.size) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val o1 = chainOpts[i]
+            val t1 = chainTile(o1)
+            if (o1.id == ID_CHAIN_143204) tile143204 = t1
+            row.addView(t1, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+            if (i + 1 < chainOpts.size) {
+                val o2 = chainOpts[i + 1]
+                val t2 = chainTile(o2)
+                if (o2.id == ID_CHAIN_143204) tile143204 = t2
+                row.addView(t2, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            } else {
+                row.addView(View(this), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            c.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+            i += 2
         }
-        chainGroup.check(selChainId)
-        chainGroup.setOnCheckedChangeListener { _, id -> if (id != -1) selChainId = id }
-        c.addView(chainGroup)
-        c.addView(tv("143466 / 99491 已实测；99233 / 99235 / 99490 为 HWP240yes 的 HyperBreak 链；143204 / 97935 每次开机仅可尝试一次，未命中须重启。", 11f, cMuted).apply {
-            setPadding(0, dp(2), 0, 0)
+        chainDescView = tv("", 11.5f, cMuted).apply {
             setLineSpacing(0f, 1.15f)
-        })
+            setPadding(0, dp(2), 0, 0)
+        }
+        c.addView(chainDescView)
+        refreshChainSelection()
         return c
+    }
+
+    private fun chainTile(o: ChainOpt): TextView {
+        val t = tv(optionSpanned(o.label, o.tag), 12.5f, cText)
+        t.setPadding(dp(9), dp(8), dp(9), dp(8))
+        t.background = tileBg()
+        t.setTextColor(tileTextColor())
+        t.isClickable = true
+        t.setOnClickListener { selChainId = o.id; refreshChainSelection() }
+        chainTiles[o.id] = t
+        return t
+    }
+
+    private fun refreshChainSelection() {
+        for ((id, t) in chainTiles) t.isSelected = (id == selChainId)
+        updateChainDetail()
+    }
+
+    /** 选中链的说明 + 143204 的开机门限（倒计时 / 已满足） */
+    private fun updateChainDetail() {
+        val opt = chainOpts.firstOrNull { it.id == selChainId } ?: chainOpts[0]
+        val upSec = SystemClock.elapsedRealtime() / 1000
+        val gate = if (upSec >= GATE_SECONDS) "已满足 ✓" else "还需 ${GATE_SECONDS - upSec} 秒"
+        if (::chainDescView.isInitialized) {
+            val extra = if (opt.code == "143204") " · 开机门限 $gate" else ""
+            chainDescView.text = "已选 ${opt.label}：${opt.desc}$extra"
+        }
+        if (::tile143204.isInitialized) {
+            tile143204.text = optionSpanned("CVE-2026-143204", "两阶段 · $gate")
+        }
     }
 
     private fun buildAboutCard(): View {
@@ -452,6 +511,14 @@ class MainActivity : Activity() {
                 "• KernelSU / SukiSU Nova / Shizuku / Stellar（通道思路）",
             11f, cMuted
         ).apply { setLineSpacing(0f, 1.2f); setPadding(0, dp(2), 0, 0) })
+        c.addView(tv("许可证：MIT（本项目代码）· 第三方组件按各自许可，见 NOTICE.md（点击查看）", 11f, cBlue, true).apply {
+            setPadding(0, dp(6), 0, 0)
+            setOnClickListener {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$REPO_URL/blob/main/NOTICE.md")))
+                } catch (t: Throwable) { toast("打不开链接：${t.message}") }
+            }
+        })
         return c
     }
 
@@ -486,8 +553,15 @@ class MainActivity : Activity() {
             setLineSpacing(0f, 1.18f)
             text = logBuf.toString().ifEmpty { LOG_HINT }
         }
+        logScroll = null
         if (fill) {
-            parent.addView(logView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+            // 横屏：用 ScrollView 包住日志，修复 TextView 直接拖不动的问题，并自动滚到底
+            val sv = ScrollView(this).apply {
+                isFillViewport = false
+                addView(logView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            }
+            logScroll = sv
+            parent.addView(sv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         } else {
             parent.addView(logView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(240)))
         }
@@ -529,9 +603,17 @@ class MainActivity : Activity() {
         setContentView(buildUi())
         styleWindow()
         logView.text = oldLog.ifEmpty { LOG_HINT }
+        logScroll?.post { logScroll?.fullScroll(View.FOCUS_DOWN) }
         cmdView.text = ShellChannel.adbCommand(this)
         rootBtn.isEnabled = !busy
         rootBtn.alpha = if (busy) 0.5f else 1f
+        rootBtn.text = if (busy) "⏳ 提权中…" else "一键提权"
+        updateStatus()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        lastProbeAt = 0
         updateStatus()
     }
 
@@ -570,6 +652,7 @@ class MainActivity : Activity() {
         ui.post {
             logBuf.append(now()).append("  ").append(s).append('\n')
             logView.text = logBuf.toString()
+            logScroll?.let { sc -> sc.post { sc.fullScroll(View.FOCUS_DOWN) } }
         }
     }
 
@@ -577,7 +660,8 @@ class MainActivity : Activity() {
 
     @Volatile private var selText = ""
     @Volatile private var rootText = "未提权"
-    private var selTick = 0
+    @Volatile private var probing = false
+    private var lastProbeAt = 0L
 
     private fun shizukuAlive(): Boolean = try { Shizuku.pingBinder() } catch (t: Throwable) { false }
 
@@ -590,47 +674,32 @@ class MainActivity : Activity() {
         true
     } catch (t: Throwable) { false }
 
-    private fun setChip(v: TextView, text: String, color: Int) {
-        v.text = text
-        v.setTextColor(color)
-        v.background = round((color and 0x00FFFFFF) or 0x24000000, 999f, (color and 0x00FFFFFF) or 0x66000000)
-    }
-
     private fun updateStatus() {
         val adbAlive = try { ShellChannel.daemonAlive(this) } catch (t: Throwable) { false }
         val shAlive = shizukuAlive()
         val shGranted = shAlive && shizukuGranted()
 
-        val channelText: String
+        val channelShort: String
         val channelColor: Int
         when {
-            shGranted -> { channelText = "Shizuku（已授权）"; channelColor = cBlue }
-            adbAlive -> {
-                val pid = try { File(ShellChannel.ipcDir(this), "pid").readText().trim() } catch (t: Throwable) { "" }
-                channelText = "adb 内置 shell" + (if (pid.isNotEmpty()) " · pid $pid" else "")
-                channelColor = cAccent
-            }
-            shAlive -> { channelText = "Shizuku（未授权）"; channelColor = cWarn }
-            else -> { channelText = "无授权"; channelColor = cDanger }
+            shGranted -> { channelShort = "Shizuku"; channelColor = cBlue }
+            adbAlive -> { channelShort = "adb 内置"; channelColor = cAccent }
+            shAlive -> { channelShort = "Shizuku 未授权"; channelColor = cWarn }
+            else -> { channelShort = "无授权"; channelColor = cDanger }
         }
 
-        if (shGranted || adbAlive) {
-            selTick++
-            if (selTick == 1 || selTick % 3 == 0) {
-                Thread {
-                    try {
-                        val o = sh("getenforce", 8000)
-                        selText = when {
-                            o.contains("Enforcing") -> "Enforcing"
-                            o.contains("Permissive") -> "Permissive"
-                            else -> ""
-                        }
-                    } catch (t: Throwable) { }
-                    refreshRoot()
-                }.start()
-            }
-        } else {
+        // 500ms 轮询只做本地读取；每 1s 在后台做一次合并 shell 探测（getenforce + 模块 + su）
+        val now = SystemClock.elapsedRealtime()
+        if ((shGranted || adbAlive) && !probing && now - lastProbeAt >= 1000) {
+            lastProbeAt = now
+            probing = true
+            Thread {
+                try { probeShell() } catch (t: Throwable) { } finally { probing = false }
+            }.start()
+        }
+        if (!(shGranted || adbAlive)) {
             rootText = "未提权"
+            selText = ""
         }
 
         val sel = when {
@@ -639,22 +708,40 @@ class MainActivity : Activity() {
             else -> "?"
         }
 
-        setChip(chipChannel, channelText, channelColor)
-        setChip(chipRoot, rootText, if (rootText.startsWith("已提权")) cAccent else cMuted)
-        setChip(chipSel, sel, if (sel == "Enforcing") cBlue else cWarn)
+        // ---- 状态大卡
+        val rooted = rootText.startsWith("已提权")
+        val loaded = rootText.startsWith("KernelSU")
+        when {
+            rooted -> {
+                heroDot.setTextColor(cAccent)
+                heroTitle.text = "已提权"
+                val sub = rootText.removePrefix("已提权").trim().removePrefix("→").trim()
+                heroSub.text = (if (sub.isEmpty()) "临时 root 生效中" else sub) + " · 仅本次开机有效"
+            }
+            loaded -> {
+                heroDot.setTextColor(cWarn)
+                heroTitle.text = "已加载未生效"
+                heroSub.text = rootText
+            }
+            else -> {
+                heroDot.setTextColor(if (shGranted || adbAlive) cBlue else cMuted)
+                heroTitle.text = "未提权"
+                heroSub.text = when {
+                    shGranted || adbAlive -> "通道已就绪 · 点下方「一键提权」"
+                    shAlive -> "Shizuku 未授权 · 点「获取 Shizuku 权限」"
+                    else -> "先在电脑上跑一次 adb start.sh · 或授权 Shizuku"
+                }
+            }
+        }
 
-        // 开机时长 + 143204 的「开机 ≥120 秒」门限（倒计时 / 已满足）
+        tileChannel.text = channelShort
+        tileChannel.setTextColor(channelColor)
+        tileSel.text = sel
+        tileSel.setTextColor(if (sel == "Enforcing") cBlue else cWarn)
         val upSec = SystemClock.elapsedRealtime() / 1000
-        if (::bootValue.isInitialized) {
-            bootValue.text = fmtUptime(upSec) + "（" + upSec + " 秒）"
-        }
-        if (::rb143204.isInitialized) {
-            val gate = if (upSec >= GATE_SECONDS) "开机已满足 ✓" else "还需等待 ${GATE_SECONDS - upSec} 秒"
-            rb143204.text = optionSpanned(
-                "CVE-2026-143204 · 两阶段",
-                "P1 Permissive+slide → P2 cap_effective · 单次，未命中须重启 · $gate"
-            )
-        }
+        tileBoot.text = fmtUptime(upSec)
+
+        updateChainDetail()
     }
 
     /** 通过 shell 通道执行命令：Shizuku 已授权则用 Shizuku，否则用内置 adb shell 服务。 */
@@ -681,20 +768,35 @@ class MainActivity : Activity() {
         return out
     }
 
-    private fun refreshRoot() {
-        try {
-            val mod = sh("grep -cE '^kernelsu(_lkm)? ' /proc/modules 2>/dev/null", 8000).trim()
-            if (mod != "1") { rootText = "未提权"; return }
-            // 以 su -c id 实际可用为准（避免「模块加载了但 su 不行」的误报）
-            val suid = sh("(/system/bin/su -c id 2>&1; su -c id 2>&1) | grep -m1 uid=0", 8000)
-            rootText = if (suid.contains("uid=0")) {
-                when {
-                    hasPkg("me.weishu.kernelsu") -> "已提权 → KernelSU 官方 3.3.2"
-                    hasPkg("com.sukisu.nova") -> "已提权 → SukiSU Nova 3.0.0"
-                    else -> "已提权（kernelsu 已加载）"
-                }
-            } else "KernelSU 已加载，su 未通过（建议重启）"
-        } catch (t: Throwable) { }
+    /** 一次 shell 调用拿到 SELinux + kernelsu 模块 + su 身份（合并探测，降低刷新延迟） */
+    private fun probeShell() {
+        val cmd = "echo E=$(getenforce 2>/dev/null); echo M=$(grep -cE '^kernelsu(_lkm)? ' /proc/modules 2>/dev/null); " +
+            "echo S=$( (/system/bin/su -c id 2>&1; su -c id 2>&1) | grep -m1 uid=0 )"
+        val o = sh(cmd, 6000)
+        var enf = ""
+        var mod = ""
+        var su = ""
+        for (line in o.lines()) {
+            when {
+                line.startsWith("E=") -> enf = line.substring(2).trim()
+                line.startsWith("M=") -> mod = line.substring(2).trim()
+                line.startsWith("S=") -> su = line.substring(2).trim()
+            }
+        }
+        selText = when {
+            enf.contains("Enforcing") -> "Enforcing"
+            enf.contains("Permissive") -> "Permissive"
+            else -> ""
+        }
+        rootText = when {
+            mod != "1" -> "未提权"
+            su.contains("uid=0") -> when {
+                hasPkg("me.weishu.kernelsu") -> "已提权 → KernelSU 官方 3.3.2"
+                hasPkg("com.sukisu.nova") -> "已提权 → SukiSU Nova 3.0.0"
+                else -> "已提权（kernelsu 已加载）"
+            }
+            else -> "KernelSU 已加载，su 未通过（建议重启）"
+        }
     }
 
     private fun selinuxEnforcing(): Boolean = try {
@@ -741,6 +843,76 @@ class MainActivity : Activity() {
         }
     }
 
+    // ---------------------------------------------------------------- 清理提权痕迹
+
+    private fun confirmCleanTraces() {
+        if (busy) return
+        val hasChannel = shizukuGranted() || ShellChannel.daemonAlive(this)
+        if (!hasChannel) {
+            toast("没有可用的 shell 通道：先 adb 跑 start.sh 或授权 Shizuku 才能清理")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("清理提权痕迹？")
+            .setMessage(
+                "将删除：\n" +
+                    "• /data/local/tmp 下的提权临时文件（winpad-ksu、winpad-hb、winpad-97935、hnubl-99491、hesroot*、cve* 日志等）\n" +
+                    "• /data/adb 下的 KernelSU 用户态残留（ksud、ksu/、modules/、service.d/ 等；有 root 时）\n" +
+                    "• App 的 stage 缓存\n\n" +
+                    "不会删除：已安装的管理器 App；已加载的内核模块（不要 ksud unload，重启后自动消失）。\n" +
+                    "清理后要继续用 root，需重启再提权。"
+            )
+            .setPositiveButton("清理") { _, _ -> doCleanTraces() }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun doCleanTraces() {
+        if (busy) return
+        busy = true
+        rootBtn.isEnabled = false
+        rootBtn.alpha = 0.5f
+        rootBtn.text = "🧹 清理中…"
+        logBuf.setLength(0)
+        logView.text = ""
+        log("=== 清理提权痕迹 ===")
+        Thread {
+            try {
+                val out1 = sh(
+                    "rm -rf /data/local/tmp/winpad-ksu /data/local/tmp/winpad-hb /data/local/tmp/winpad-97935 " +
+                        "/data/local/tmp/hnubl-99491 /data/local/tmp/hesroot /data/local/tmp/hesroot-hc " +
+                        "/data/local/tmp/hesroot-hc-exp.log /data/local/tmp/hnubl-99491-root.sock " +
+                        "/data/local/tmp/ksuwork /data/local/tmp/x143466* /data/local/tmp/x466_fake.bin " +
+                        "/data/local/tmp/ko_patch /data/local/tmp/ko_syms-125.txt /data/local/tmp/ksu-template-125.ko " +
+                        "/data/local/tmp/ksud /data/local/tmp/root_stage.sh /data/local/tmp/ksu-patched* " +
+                        "/data/local/tmp/cve[0-9]*; echo CLEAN_LOCAL_DONE", 60000
+                )
+                log("  /data/local/tmp：" + (if (out1.contains("CLEAN_LOCAL_DONE")) "临时文件已清理" else "清理命令异常"))
+
+                val suOk = sh("(/system/bin/su -c id 2>&1; su -c id 2>&1) | grep -m1 uid=0", 6000).contains("uid=0")
+                if (suOk) {
+                    val out2 = sh(
+                        "su -c 'rm -f /data/local/tmp/hnubl-99491-root.sock; rm -rf /data/adb/ksu /data/adb/ksud /data/adb/modules /data/adb/modules_update /data/adb/service.d; echo CLEAN_ADB_DONE' 2>&1",
+                        60000
+                    )
+                    log("  /data/adb：" + (if (out2.contains("CLEAN_ADB_DONE")) "KernelSU 用户态残留已清理" else "清理失败（可能权限不足）"))
+                } else {
+                    log("  /data/adb：当前无 root，跳过（重启后再提权才可清）")
+                }
+                try { File(getExternalFilesDir(null), "stage").deleteRecursively() } catch (t: Throwable) { }
+                log("  App stage 缓存：已清理")
+                log("=== 清理完成（内核模块仍在，重启后消失；不要 ksud unload）===")
+            } catch (t: Throwable) {
+                log("清理异常：${t.javaClass.simpleName}: ${t.message}")
+            } finally {
+                busy = false
+                lastProbeAt = 0
+                ui.post { rootBtn.isEnabled = true; rootBtn.alpha = 1f; rootBtn.text = "一键提权" }
+                ui.post { updateStatus() }
+            }
+        }.start()
+    }
+
     // ---------------------------------------------------------------- 提权流程
 
     private fun startRoot() {
@@ -777,6 +949,7 @@ class MainActivity : Activity() {
         busy = true
         rootBtn.isEnabled = false
         rootBtn.alpha = 0.5f
+        rootBtn.text = "⏳ 提权中…"
         logBuf.setLength(0)
         logView.text = ""
         log("=== 开始：链 $chain / ${if (flavor == 0) "KernelSU 官方 3.3.2" else "SukiSU Nova 3.0.0"} ===")
@@ -830,7 +1003,8 @@ class MainActivity : Activity() {
         } finally {
             if (ok) log("=== 完成 ===")
             busy = false
-            ui.post { rootBtn.isEnabled = true; rootBtn.alpha = 1f }
+            lastProbeAt = 0
+            ui.post { rootBtn.isEnabled = true; rootBtn.alpha = 1f; rootBtn.text = "一键提权" }
             ui.post { updateStatus() }
         }
     }
@@ -986,3 +1160,4 @@ class MainActivity : Activity() {
         }
     }
 }
+
