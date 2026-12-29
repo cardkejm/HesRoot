@@ -1,0 +1,7 @@
+release=6.12.81-android16-6-g890797cbdad4-abogki586174351-4k
+spray_len=1664
+burst=64
+step=64
+pattern=all-cpu
+source=ported-from-g52d15
+time=0

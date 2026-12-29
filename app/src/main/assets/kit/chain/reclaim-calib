@@ -1,0 +1,7 @@
+release=6.12.58-android16-6-g3a7ac1674240-abogki541502914-4k
+spray_len=1664
+burst=64
+step=64
+pattern=all-cpu
+source=oracle
+time=1795878133
