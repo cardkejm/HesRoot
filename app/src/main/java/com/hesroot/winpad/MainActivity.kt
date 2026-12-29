@@ -97,7 +97,7 @@ class MainActivity : Activity() {
     private lateinit var logView: TextView
     private var logScroll: ScrollView? = null
     private lateinit var rootBtn: TextView
-    private lateinit var cmdView: TextView
+    private lateinit var channelHintView: TextView
     private lateinit var heroDot: TextView
     private lateinit var heroTitle: TextView
     private lateinit var heroSub: TextView
@@ -106,6 +106,11 @@ class MainActivity : Activity() {
     private lateinit var tileBoot: TextView
     private lateinit var chainDescView: TextView
     private lateinit var tile143204: TextView
+    private lateinit var tileSelBox: LinearLayout
+    private lateinit var tileBootBox: LinearLayout
+    private lateinit var moreBox: LinearLayout
+    private lateinit var moreToggle: TextView
+    private var moreExpanded = false
     private val chainTiles = linkedMapOf<Int, TextView>()
     private val managerTiles = linkedMapOf<Int, TextView>()
 
@@ -114,16 +119,18 @@ class MainActivity : Activity() {
 
     private data class ChainOpt(val id: Int, val code: String, val label: String, val tag: String, val desc: String)
 
+    // 按本机实测成功率排序（99491 多次全成；143466 2/2；其余各 1/1；143204 0/1）
     private val chainOpts = listOf(
-        ChainOpt(ID_CHAIN_99491, "99491", "CVE-2026-99491", "稳 · 推荐", "rootd 通道 · 30-60 秒 · 本机实测成功 · 可能短暂掉蓝牙"),
-        ChainOpt(ID_CHAIN_143466, "143466", "CVE-2026-143466", "快", "IPV6_ADDRFORM UAF · 未命中可安全重试 · 成功后勿杀进程"),
-        ChainOpt(ID_CHAIN_99233, "99233", "CVE-2026-99233", "HyperBreak", "tracefs fake-ring 写 cred + UMH finit_module · HWP240yes 默认"),
-        ChainOpt(ID_CHAIN_99235, "99235", "CVE-2026-99235", "HyperBreak", "tracefs hist 写 cred · 借用 99233 的 UHID slide anchor"),
-        ChainOpt(ID_CHAIN_99490, "99490", "CVE-2026-99490", "HyperBreak", "Wacom fake-parse 写 selinux_state/cred · wprobe 取 slide"),
-        ChainOpt(ID_CHAIN_143204, "143204", "CVE-2026-143204", "两阶段", "P1 Permissive+slide → P2 cap_effective · 单次，未命中须重启"),
-        ChainOpt(ID_CHAIN_97935, "97935", "CVE-2026-97935", "Enforcing", "tracefs hist UAF · 不翻转 permissive · 单次，未命中须重启"),
-        ChainOpt(ID_CHAIN_HOC, "hoc", "HOneClick 125", "实验", "HOneClick 99491-125：Wacom touch UAF + UHID · 仅 KernelSU · 未本机验证")
+        ChainOpt(ID_CHAIN_99491, "99491", "CVE-2026-99491", "rootd 通道 · 最稳", "rootd 通道 · 30-60 秒 · 本机实测多次成功 · 可能短暂掉蓝牙"),
+        ChainOpt(ID_CHAIN_143466, "143466", "CVE-2026-143466", "pinet6 UAF · 快", "IPV6_ADDRFORM UAF · 实测 2/2 · 未命中可安全重试 · 成功后勿杀进程"),
+        ChainOpt(ID_CHAIN_99233, "99233", "CVE-2026-99233", "tracefs fake-ring", "tracefs fake-ring 写 cred + UMH finit_module · 实测 1/1 · HWP240yes 默认"),
+        ChainOpt(ID_CHAIN_99235, "99235", "CVE-2026-99235", "tracefs hist · anchor", "tracefs hist 写 cred · 实测 1/1 · 借用 99233 的 UHID slide anchor"),
+        ChainOpt(ID_CHAIN_99490, "99490", "CVE-2026-99490", "Wacom fake-parse", "Wacom fake-parse 写 selinux_state/cred · 实测 1/1 · wprobe 取 slide"),
+        ChainOpt(ID_CHAIN_97935, "97935", "CVE-2026-97935", "hist UAF · Enforcing", "tracefs hist UAF · 实测 1/1 · 不翻转 permissive · 单次，未命中须重启"),
+        ChainOpt(ID_CHAIN_HOC, "hoc", "HOneClick 125", "HOneClick Wacom · 实验", "HOneClick 99491-125：Wacom touch UAF + UHID · 实测 1/1 · 仅 KernelSU"),
+        ChainOpt(ID_CHAIN_143204, "143204", "CVE-2026-143204", "两阶段 · 需开机≥120s", "P1 Permissive+slide → P2 cap_effective · 实测 0/1（重启）· 单次，未命中须重启")
     )
+    private val primaryChainCount = 3   // 常用：前 3 条；其余收进「更多方案」
 
     private val logBuf = StringBuilder()
     private var busy = false
@@ -316,8 +323,10 @@ class MainActivity : Activity() {
         tileSel = tv("…", 12.5f, cText, true)
         tileBoot = tv("…", 12.5f, cText, true)
         row.addView(statTile("授权通道", tileChannel), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
-        row.addView(statTile("SELinux", tileSel), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
-        row.addView(statTile("开机时长", tileBoot), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        tileSelBox = statTile("SELinux", tileSel)
+        row.addView(tileSelBox, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+        tileBootBox = statTile("开机时长", tileBoot)
+        row.addView(tileBootBox, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         c.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
 
         c.addView(tv("${Build.MODEL} · ${Build.DISPLAY} · 内核 ${System.getProperty("os.version") ?: "?"}", 10.5f, cMuted, mono = false).apply {
@@ -347,37 +356,39 @@ class MainActivity : Activity() {
     private fun buildChannelCard(): View {
         val c = card()
         c.addView(sectionTitle("① 连接通道"))
-        c.addView(tv("内置 shell 服务（app_process，uid 2000）· 无需安装 Stellar / Shizuku。\n每次开机在电脑上执行一次：", 12f, cMuted).apply {
-            setLineSpacing(0f, 1.15f)
-        })
-
-        cmdView = tv(ShellChannel.adbCommand(this), 10.5f, 0xFFBFD4F2.toInt(), mono = true).apply {
-            setTextIsSelectable(true)
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = round(cConsole, 10f, 0xFF223250.toInt())
-            setLineSpacing(0f, 1.2f)
-        }
-        c.addView(cmdView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(8); bottomMargin = dp(8)
-        })
+        c.addView(tv("选一种方式连接 shell 通道：", 12f, cMuted))
 
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(button("复制 adb 启动命令", 0) { copyCmd() },
+        row.addView(button("ADB 启动", 2) { adbConnectAction() },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
-        row.addView(button("刷新状态", 0) {
-            lastProbeAt = 0
-            updateStatus()
-            toast(if (ShellChannel.daemonAlive(this@MainActivity)) "shell 服务运行中" else "shell 服务未运行")
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        c.addView(row)
+        row.addView(button("Shizuku 授权", 2) { requestShizuku() },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        c.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
 
-        c.addView(button("获取 Shizuku 权限", 2) { requestShizuku() },
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
-
-        c.addView(tv("已装 Shizuku 并启动服务时：点上面按钮授权后会自动走 Shizuku 通道（优先于内置服务）。", 11f, cMuted).apply {
-            setPadding(0, dp(6), 0, 0)
-        })
+        channelHintView = tv("", 11f, cMuted).apply { setLineSpacing(0f, 1.15f) }
+        c.addView(channelHintView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
         return c
+    }
+
+    /** 「ADB 启动」按钮：复制 adb 命令并弹出提示 */
+    private fun adbConnectAction() {
+        try {
+            if (ShellChannel.daemonAlive(this)) {
+                toast("adb 内置 shell 已在运行")
+                return
+            }
+            ShellChannel.writeStartScript(this)
+            val cmd = ShellChannel.adbCommand(this)
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("hesroot-start", cmd))
+            AlertDialog.Builder(this)
+                .setTitle("ADB 启动命令（已复制）")
+                .setMessage("在电脑上执行一次（每次开机执行一次）：\n\n$cmd\n\n执行后 App 会自动连上（500ms 刷新状态）。")
+                .setPositiveButton("好", null)
+                .show()
+        } catch (t: Throwable) {
+            toast("失败：${t.message}")
+        }
     }
 
     private fun optionSpanned(title: String, sub: String): SpannableStringBuilder {
@@ -426,28 +437,46 @@ class MainActivity : Activity() {
         for ((id, t) in managerTiles) t.isSelected = (id == selManagerId)
     }
 
-    private fun buildChainCard(): View {
-        val c = card()
-        c.addView(sectionTitle("③ 提权链"))
-        chainTiles.clear()
+    private fun chainGrid(list: List<ChainOpt>): LinearLayout {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         var i = 0
-        while (i < chainOpts.size) {
+        while (i < list.size) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            val o1 = chainOpts[i]
+            val o1 = list[i]
             val t1 = chainTile(o1)
             if (o1.id == ID_CHAIN_143204) tile143204 = t1
             row.addView(t1, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
-            if (i + 1 < chainOpts.size) {
-                val o2 = chainOpts[i + 1]
+            if (i + 1 < list.size) {
+                val o2 = list[i + 1]
                 val t2 = chainTile(o2)
                 if (o2.id == ID_CHAIN_143204) tile143204 = t2
                 row.addView(t2, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             } else {
                 row.addView(View(this), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             }
-            c.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+            box.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
             i += 2
         }
+        return box
+    }
+
+    private fun buildChainCard(): View {
+        val c = card()
+        c.addView(sectionTitle("③ 提权链 · 按实测成功率排序"))
+        chainTiles.clear()
+
+        c.addView(chainGrid(chainOpts.take(primaryChainCount)))
+
+        moreToggle = tv("", 12.5f, cBlue, true).apply {
+            setPadding(dp(4), dp(6), dp(4), dp(10))
+            setOnClickListener { moreExpanded = !moreExpanded; applyMoreState() }
+        }
+        c.addView(moreToggle)
+
+        moreBox = chainGrid(chainOpts.drop(primaryChainCount))
+        c.addView(moreBox)
+        applyMoreState()
+
         chainDescView = tv("", 11.5f, cMuted).apply {
             setLineSpacing(0f, 1.15f)
             setPadding(0, dp(2), 0, 0)
@@ -455,6 +484,13 @@ class MainActivity : Activity() {
         c.addView(chainDescView)
         refreshChainSelection()
         return c
+    }
+
+    private fun applyMoreState() {
+        if (::moreBox.isInitialized) moreBox.visibility = if (moreExpanded) View.VISIBLE else View.GONE
+        if (::moreToggle.isInitialized) {
+            moreToggle.text = if (moreExpanded) "收起更多方案 ▴" else "更多方案（${chainOpts.size - primaryChainCount} 条）▾"
+        }
     }
 
     private fun chainTile(o: ChainOpt): TextView {
@@ -574,7 +610,6 @@ class MainActivity : Activity() {
         try { ShellChannel.writeStartScript(this) } catch (t: Throwable) { }
         setContentView(buildUi())
         styleWindow()
-        cmdView.text = ShellChannel.adbCommand(this)
         try { Shizuku.addRequestPermissionResultListener(shizukuPermissionListener) } catch (t: Throwable) { }
         ui.post(poller)
     }
@@ -604,7 +639,6 @@ class MainActivity : Activity() {
         styleWindow()
         logView.text = oldLog.ifEmpty { LOG_HINT }
         logScroll?.post { logScroll?.fullScroll(View.FOCUS_DOWN) }
-        cmdView.text = ShellChannel.adbCommand(this)
         rootBtn.isEnabled = !busy
         rootBtn.alpha = if (busy) 0.5f else 1f
         rootBtn.text = if (busy) "⏳ 提权中…" else "一键提权"
@@ -708,6 +742,13 @@ class MainActivity : Activity() {
             else -> "?"
         }
 
+        // 只有拿到授权（可用 shell 通道）才显示 SELinux / 开机时长
+        val authorized = shGranted || adbAlive
+        if (::tileSelBox.isInitialized) {
+            tileSelBox.visibility = if (authorized) View.VISIBLE else View.GONE
+            tileBootBox.visibility = if (authorized) View.VISIBLE else View.GONE
+        }
+
         // ---- 状态大卡
         val rooted = rootText.startsWith("已提权")
         val loaded = rootText.startsWith("KernelSU")
@@ -740,6 +781,15 @@ class MainActivity : Activity() {
         tileSel.setTextColor(if (sel == "Enforcing") cBlue else cWarn)
         val upSec = SystemClock.elapsedRealtime() / 1000
         tileBoot.text = fmtUptime(upSec)
+
+        if (::channelHintView.isInitialized) {
+            channelHintView.text = when {
+                shGranted -> "Shizuku 已授权 ✓ · 已连接"
+                adbAlive -> "adb 内置 shell 已连接 ✓（500ms 刷新状态）"
+                shAlive -> "Shizuku 服务在运行但未授权 —— 点「Shizuku 授权」"
+                else -> "点「ADB 启动」复制命令 → 电脑上 adb 执行一次；或装好/启动 Shizuku 后点「Shizuku 授权」"
+            }
+        }
 
         updateChainDetail()
     }
