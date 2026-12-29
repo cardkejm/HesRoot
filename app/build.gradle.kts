@@ -11,8 +11,8 @@ android {
         applicationId = "com.hesroot.winpad"
         minSdk = 29
         targetSdk = 34
-        versionCode = 19
-        versionName = "1.8.1"
+        versionCode = 20
+        versionName = "1.2.1"
     }
 
     buildTypes {
@@ -45,6 +45,7 @@ dependencies {
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
 }
+
 
 
 

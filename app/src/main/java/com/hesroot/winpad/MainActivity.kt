@@ -73,6 +73,7 @@ class MainActivity : Activity() {
         const val LOG_HINT = "就绪。先启动 shell 服务（adb start.sh 或 Shizuku 授权），再点「一键提权」。\n"
 
         const val REPO_URL = "https://github.com/cardkejm/HesRoot"
+        const val SHIZUKU_URL = "https://github.com/RikkaApps/Shizuku/releases"
         const val GATE_SECONDS = 120   // 143204 需要开机 ≥120 秒
     }
 
@@ -105,6 +106,7 @@ class MainActivity : Activity() {
     private lateinit var tileSel: TextView
     private lateinit var tileBoot: TextView
     private lateinit var chainDescView: TextView
+    private lateinit var chainConView: TextView
     private lateinit var tile143204: TextView
     private lateinit var tileSelBox: LinearLayout
     private lateinit var tileBootBox: LinearLayout
@@ -117,18 +119,34 @@ class MainActivity : Activity() {
     private var selManagerId = ID_MANAGER_KSU
     private var selChainId = ID_CHAIN_99491
 
-    private data class ChainOpt(val id: Int, val code: String, val label: String, val tag: String, val desc: String)
+    private data class ChainOpt(val id: Int, val code: String, val label: String, val tag: String, val desc: String, val con: String)
 
     // 按本机实测成功率排序（99491 多次全成；143466 2/2；其余各 1/1；143204 0/1）
     private val chainOpts = listOf(
-        ChainOpt(ID_CHAIN_99491, "99491", "CVE-2026-99491", "rootd 通道 · 最稳", "rootd 通道 · 30-60 秒 · 本机实测多次成功 · 可能短暂掉蓝牙"),
-        ChainOpt(ID_CHAIN_143466, "143466", "CVE-2026-143466", "pinet6 UAF · 快", "IPV6_ADDRFORM UAF · 实测 2/2 · 未命中可安全重试 · 成功后勿杀进程"),
-        ChainOpt(ID_CHAIN_99233, "99233", "CVE-2026-99233", "tracefs fake-ring", "tracefs fake-ring 写 cred + UMH finit_module · 实测 1/1 · HWP240yes 默认"),
-        ChainOpt(ID_CHAIN_99235, "99235", "CVE-2026-99235", "tracefs hist · anchor", "tracefs hist 写 cred · 实测 1/1 · 借用 99233 的 UHID slide anchor"),
-        ChainOpt(ID_CHAIN_99490, "99490", "CVE-2026-99490", "Wacom fake-parse", "Wacom fake-parse 写 selinux_state/cred · 实测 1/1 · wprobe 取 slide"),
-        ChainOpt(ID_CHAIN_97935, "97935", "CVE-2026-97935", "hist UAF · Enforcing", "tracefs hist UAF · 实测 1/1 · 不翻转 permissive · 单次，未命中须重启"),
-        ChainOpt(ID_CHAIN_HOC, "hoc", "HOneClick 125", "HOneClick Wacom · 实验", "HOneClick 99491-125：Wacom touch UAF + UHID · 实测 1/1 · 仅 KernelSU"),
-        ChainOpt(ID_CHAIN_143204, "143204", "CVE-2026-143204", "两阶段 · 需开机≥120s", "P1 Permissive+slide → P2 cap_effective · 实测 0/1（重启）· 单次，未命中须重启")
+        ChainOpt(ID_CHAIN_99491, "99491", "CVE-2026-99491", "rootd 通道 · 最稳",
+            "rootd 通道 · 30-60 秒 · 本机实测多次成功 · 可能短暂掉蓝牙",
+            "可能短暂掉蓝牙（重启恢复）；晚加载后管理器可能需重装识别（已自动修复）"),
+        ChainOpt(ID_CHAIN_143466, "143466", "CVE-2026-143466", "pinet6 UAF · 快",
+            "IPV6_ADDRFORM UAF · 实测 2/2 · 未命中可安全重试 · 成功后勿杀进程",
+            "成功后 x143466 挂起持 fd 不能杀；未命中要重试"),
+        ChainOpt(ID_CHAIN_99233, "99233", "CVE-2026-99233", "tracefs fake-ring",
+            "tracefs fake-ring 写 cred + UMH finit_module · 实测 1/1 · HWP240yes 默认",
+            "失败/中断要重启设备；会改写 cred 与 tracefs 状态"),
+        ChainOpt(ID_CHAIN_99235, "99235", "CVE-2026-99235", "tracefs hist · anchor",
+            "tracefs hist 写 cred · 实测 1/1 · 借用 99233 的 UHID slide anchor",
+            "失败要重启（残留会拒绝重跑）；依赖 anchor 取 slide"),
+        ChainOpt(ID_CHAIN_99490, "99490", "CVE-2026-99490", "Wacom fake-parse",
+            "Wacom fake-parse 写 selinux_state/cred · 实测 1/1 · wprobe 取 slide",
+            "失败可能 panic；单次尝试，失败要重启"),
+        ChainOpt(ID_CHAIN_97935, "97935", "CVE-2026-97935", "hist UAF · Enforcing",
+            "tracefs hist UAF · 实测 1/1 · 不翻转 permissive · 单次，未命中须重启",
+            "一次机会，失败要重启；请勿强杀 cve97935"),
+        ChainOpt(ID_CHAIN_HOC, "hoc", "HOneClick 125", "HOneClick Wacom · 实验",
+            "HOneClick 99491-125：Wacom touch UAF + UHID · 实测 1/1 · 仅 KernelSU",
+            "实验链；LKM 32680 与官方管理器 32767 不匹配（红条「需要更新内核」）；仅 KernelSU"),
+        ChainOpt(ID_CHAIN_143204, "143204", "CVE-2026-143204", "两阶段 · 需开机≥120s",
+            "P1 Permissive+slide → P2 cap_effective · 实测 0/1（重启）· 单次，未命中须重启",
+            "实测 0/1 会重启；需开机≥120s 且 CPU 空闲；未命中保留隔离进程")
     )
     private val primaryChainCount = 3   // 常用：前 3 条；其余收进「更多方案」
 
@@ -482,6 +500,11 @@ class MainActivity : Activity() {
             setPadding(0, dp(2), 0, 0)
         }
         c.addView(chainDescView)
+        chainConView = tv("", 11f, cWarn).apply {
+            setLineSpacing(0f, 1.15f)
+            setPadding(0, dp(3), 0, 0)
+        }
+        c.addView(chainConView)
         refreshChainSelection()
         return c
     }
@@ -518,6 +541,7 @@ class MainActivity : Activity() {
             val extra = if (opt.code == "143204") " · 开机门限 $gate" else ""
             chainDescView.text = "已选 ${opt.label}：${opt.desc}$extra"
         }
+        if (::chainConView.isInitialized) chainConView.text = "⚠ 缺点：${opt.con}"
         if (::tile143204.isInitialized) {
             tile143204.text = optionSpanned("CVE-2026-143204", "两阶段 · $gate")
         }
@@ -661,6 +685,10 @@ class MainActivity : Activity() {
     // ---------------------------------------------------------------- 小工具
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
+
+    private fun openUrl(url: String) {
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (t: Throwable) { toast("打不开链接：${t.message}") }
+    }
 
     private fun copyCmd() {
         try {
@@ -864,7 +892,13 @@ class MainActivity : Activity() {
     private fun requestShizuku() {
         try {
             if (!hasPkg("moe.shizuku.privileged.api")) {
-                toast("未安装 Shizuku（moe.shizuku.privileged.api）")
+                AlertDialog.Builder(this)
+                    .setTitle("未安装 Shizuku")
+                    .setMessage("Shizuku 未安装。\n\n官方下载（GitHub Releases）：\n" + SHIZUKU_URL +
+                        "\n\n装好后启动 Shizuku 服务，再回来点「Shizuku 授权」。")
+                    .setPositiveButton("打开下载页") { _, _ -> openUrl(SHIZUKU_URL) }
+                    .setNegativeButton("取消", null)
+                    .show()
                 return
             }
             if (!shizukuAlive()) {
