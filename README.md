@@ -67,6 +67,26 @@
 - 143204 / 97935 是「一次机会」链（未命中须重启，且请勿强杀相关进程）；选它们会弹确认框。
 - 详细调研记录见 [docs/chains-research.md](docs/chains-research.md)。
 
+## 环境检测实测（春秋 4.7.1 / Maple 3.9.5）
+
+**有 root（99491）+ `pm hide me.weishu.kernelsu`**：
+
+- 春秋 Native Check 4.7.1：**异常只剩 1 项 =「USB 调试已开启」**（按要求保留）→ 其余全过
+- Maple 检测 3.9.5：310 项 / 307 完美 / **3 可疑** / 0 危险
+
+**未 root 基线**（重启后）：Maple 366 项 / 361 完美 / **4 可疑 + 1 信息** / 0 危险 —— 比 root 时还多一项。
+
+过不了 / 可疑的 4 项**都是原厂特征与误报，不是 root 痕迹**：
+
+| 项 | 原因 |
+| --- | --- |
+| 分区指纹一致性检测 | 原厂 vendor 指纹就是高通 `qti/canoe:16`，125 全量包的 `vendor.img` 里原样就有；ODM 是 HONOR 的 17 → release 17/16 对不上是 OEM 设计 |
+| 属性区上下文检测（`honor_build_hide_prop`） | HONOR 自己的 property type（`ro.build.hide*` 属性，`/vendor/etc/selinux/plat_pub_versioned.cil` 里定义）→ 名字带 hide 被误判 |
+| Widevine 设备ID读取 / Widevine 与 TEE 交叉验证 | 设备 Widevine 为 **L3**（软件内容保护级别）固有；Maple 文档也说「L3 本身不算异常」 |
+
+→ 详见 [docs/detection-results.md](docs/detection-results.md)（含 125 全量包证据、`getprop -Z` 输出与截图）。
+「风险应用 me.weishu.kernelsu」= 用 `pm hide me.weishu.kernelsu` 过（持久；要恢复：root 后 `pm unhide me.weishu.kernelsu`）。
+
 ## 用法
 
 1. 安装 APK（[Releases](https://github.com/cardkejm/HesRoot/releases) 下载，或自己 build）。
