@@ -16,6 +16,8 @@
   | **99491**（默认） | rootd 通道 + ko_patch + ksud late-load。**本机实测成功**（12-29 7 秒）；可能短暂掉蓝牙 |
   | **53362** | CVE-2026-53362：IPv6 fraggap 15B 越界写 → sock_rmem_free 5 写；物理写 selinux_state → ko_patch → finit_module → 恢复 enforcing。**干净 boot 实测 7/7，0 panic** |
   | **53361** | CVE-2026-53361：AF_UNIX GC 失步 → pipe_buffers order-2 UAF → 任意物理读写 → tracefs 捕获 cred 并直接 patch；物理写 selinux_state 1→0 → ko_patch → finit_module → 恢复 enforcing=1。**已适配 KernelSU / SukiSU Nova**；干净 boot 实测通过（可能需 1~3 次尝试；释放管道后 Step9 轮转失败须重启） |
+
+> **CVE-2026-53361 移植报告与 exploit 源码**：`docs/cve53361/`（`REPORT.md`、`exp53361_hes.cc`、`cve53361-run.sh`、`build.sh`）。
   | 143466 | IPV6_ADDRFORM pinet6 UAF；未命中可安全重试；成功后勿杀 x143466 |
   | 99233 | HyperBreak：tracefs fake-ring 写 cred + UMH finit_module（HWP240yes 默认链） |
   | 99235 | HyperBreak：tracefs hist 写 cred（借 99233 的 UHID slide） |
