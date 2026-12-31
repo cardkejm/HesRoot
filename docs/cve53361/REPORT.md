@@ -111,7 +111,7 @@ kernelctf 公开的 CVE-2026-53361 通用利用链（AF_UNIX GC 竞态 → `pipe
 6. 无论成功与否，`selinux_phys_set(ctx, 1)` 恢复 enforcing=1 并读 sysfs 确认 1；
 7. 成功（live && enforce==1）打印 `[HANDOFF] result=KSU_LIVE` 并 `exit(0)`（父进程看到 `attempt child exited 0`）；失败设置 `REASON_CHAIN_LOST` 并 `raise(SIGSTOP)` 停车，父进程返回 1，由运行脚本写 `REBOOT_REQUIRED=1`。
 
-后端无关性：App 的 `deploy()` 按所选管理器把 `kit/ksu/template-{ksu-332,sukisu}.ko`、`ksud-{ksu-332,sukisu}`、`syms-{ksu-332,sukisu}.txt` 部署为通用名 `ksu-template.ko` / `ksud` / `syms.txt`；C 代码只认通用名。`template-sukisu.ko` 同为 `kernelsu` LKM（大小 653664，含 `allow_shell`），`syms-sukisu.txt` 259 行与 KSU 242 行格式一致，`ksud-sukisu`（6.85MB）为 KernelSU 系 ksud。**本机已实测 KernelSU 3.3.2 全链（含管理器识别）；SukiSU Nova 走完全相同的通用路径，未在真机上单独跑一次，仅做资产静态核对。**
+后端无关性：App 的 `deploy()` 按所选管理器把 `kit/ksu/template-{ksu-332,sukisu}.ko`、`ksud-{ksu-332,sukisu}`、`syms-{ksu-332,sukisu}.txt` 部署为通用名 `ksu-template.ko` / `ksud` / `syms.txt`；C 代码只认通用名。`template-sukisu.ko` 同为 `kernelsu` LKM（大小 653664，含 `allow_shell`），`syms-sukisu.txt` 259 行与 KSU 242 行格式一致，`ksud-sukisu`（6.85MB）为 KernelSU 系 ksud。**本机已实测 KernelSU 3.3.2 全链（含管理器识别）；SukiSU Nova 走完全相同的通用路径，资产已做静态核对（同为 `kernelsu` LKM、`allow_shell`、ksud 系二进制、syms 259 行），但本轮多次尝试均在 exploit 的 Step9/后段未命中，未能到达 SukiSU handoff，故 SukiSU 后端标注为“代码路径已适配、未真机验证”。**
 
 ---
 
@@ -143,6 +143,7 @@ kernelctf 公开的 CVE-2026-53361 通用利用链（AF_UNIX GC 竞态 → `pipe
 | `app_run2_success.log` / `app_run2_success_kopatch.log` | `258dc086`：App UI 运行（8 次 no-undercount 后 undercount，`rot=6` 命中）→ root → handoff `KSU_LIVE` → `FLOW_RESULT=OK` |
 | `app_success_evidence.txt` | 同 boot 独立证据：kernelsu Live、Enforcing、2 个 root keepalive（11697/11698）、`su -c` uid=0、shell 仍 uid 2000 |
 | `stage2_run.log` | `4643a71b`：p12 的失败诊断（2 次轮转失败重试后第 6 次竞态 panic）→ 促使 p13 改成 post-free 失败即停 |
+| `sukisu_attempt3.log` / `sukisu_attempt4.log` / `sukisu_attempt5.log` | SukiSU Nova 后端尝试（另 2 次未保留完整日志）：均在 Step9/后段未命中（`rotation failed n=128` ×3、`resize missed` ×1、`[REF] leaked=1` 后 Steps 3–13 崩溃 ×1），**未到达 handoff**；同时间段 KernelSU 对照 CLI 也出现轮转失败 → 属概率/时序波动而非 SukiSU 特有。SukiSU 后端 handoff 未在真机走通一次 |
 | `E:\解锁\shots\hesroot_v160_ui_success.png` | App UI 成功截图（含 `✓ 内核已认出管理器`） |
 | `E:\解锁\shots\hesroot_v160_ui9_fail.png` | App UI 安全失败截图（`FLOW_RESULT=REBOOT_REQUIRED`） |
 
@@ -265,6 +266,8 @@ UNX_SYNC_SPRAY_AT=600000 UNX_MAX_ATTEMPTS=300 UNX_TRACE_CPU=3
 6. `selinux_state.enforcing` 仅临时物理写为 0，随后恢复为 1 并校验；不写分区。
 7. **SukiSU Nova 未单独真机实测**（见 3.4）；KernelSU 3.3.2 已全链实测并通过管理器识别。
 8. 若在同一次开机中先跑过其他链（kernelsu 已加载/Enforcing 非 1），本链会拒绝执行，请先重启到干净 boot。
+9. **偶发 panic 的可能性**：即使 undercount 已命中，Steps 3–13 的竞态后内存状态仍可能不稳定。p13 实测 6 次 undercount 尝试中：4 次成功、1 次安全失败（轮转未命中）、1 次在 Steps 3–13 阶段掉线重启（`1341e93a`，SukiSU 测试期间，与后端无关）。这属于该利用链本身的脆弱性；panic 会由设备自动重启恢复（本链不写分区）。p13 已把“释放管道后失败”改成停车+报错，避免了 p12 那种在同一 boot 反复重试导致的累积性 panic。
+10. **SukiSU Nova 后端**：本轮未能在真机走到 handoff（exploit Step9 概率原因），因此“适配管理器”中仅 KernelSU 3.3.2 得到全链实测；SukiSU 的模板/ksud/syms 由 App 按后端映射为通用名，C 代码与后端无关，理论上同样可用，但使用 SukiSU 时请自行验证。
 
 ---
 
