@@ -71,7 +71,7 @@ class MainActivity : Activity() {
         const val ID_CHAIN_53362 = 2009
         const val ID_CHAIN_53361 = 2010
         const val SHIZUKU_REQ = 4242
-        const val LOG_HINT = "就绪。先启动 shell 服务（adb start.sh 或 Shizuku 授权），再点「一键提权」。\n日志可长按选择文字，或用右上角「复制 / 保存」导出。\n"
+        const val LOG_HINT = "就绪。先启动 shell 服务（adb start.sh 或 Shizuku 授权），再点「一键提权」。\n日志不会自动清空，保留最近 5 次提权记录（点右上角「历史」查看）；可长按选择文字，或用「复制 / 保存」导出。\n"
 
         const val REPO_URL = "https://github.com/cardkejm/HesRoot"
         const val SHIZUKU_URL = "https://github.com/RikkaApps/Shizuku/releases"
@@ -115,6 +115,11 @@ class MainActivity : Activity() {
     private lateinit var moreToggle: TextView
     private var moreExpanded = false
     private var aboutExpanded = false
+    private var logAtBottom = true
+    private var logRunActive = false
+    private val logRunBuf = StringBuilder()
+    private var logRunChain = ""
+    private var logRunStamp = ""
     private var aboutBody: LinearLayout? = null
     private var aboutArrow: TextView? = null
     private val chainTiles = linkedMapOf<Int, TextView>()
@@ -646,12 +651,17 @@ class MainActivity : Activity() {
     private fun buildLog(parent: LinearLayout, fill: Boolean) {
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         head.addView(tv("日志", 13.5f, cAccent, true), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val btnHistory = consoleButton("历史") { showHistoryDialog() }
         val btnCopy = consoleButton("复制") { copyLog() }
         val btnSave = consoleButton("保存") { saveLog() }
         val btnClear = consoleButton("清空") {
             logBuf.setLength(0)
             logView.text = ""
+            logAtBottom = true
+            logScroll?.scrollTo(0, 0)
+            toast("已清空当前显示（最近 5 次提权历史仍保留）")
         }
+        head.addView(btnHistory, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
         head.addView(btnCopy, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
         head.addView(btnSave, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
         head.addView(btnClear, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -678,8 +688,10 @@ class MainActivity : Activity() {
             clipToPadding = false
             background = round(cConsole, 14f, 0xFF223250.toInt())
             addView(logView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            setOnScrollChangeListener { v, _, _, _, _ -> logAtBottom = !v.canScrollVertically(1) }
         }
         logScroll = sv
+        logAtBottom = true
         if (fill) {
             parent.addView(sv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         } else {
@@ -723,6 +735,7 @@ class MainActivity : Activity() {
         try { ShellChannel.writeStartScript(this) } catch (t: Throwable) { }
         setContentView(buildUi())
         styleWindow()
+        loadLatestHistory()
         try { Shizuku.addRequestPermissionResultListener(shizukuPermissionListener) } catch (t: Throwable) { }
         ui.post(poller)
     }
@@ -751,6 +764,7 @@ class MainActivity : Activity() {
         setContentView(buildUi())
         styleWindow()
         logView.text = oldLog.ifEmpty { LOG_HINT }
+        logAtBottom = true
         logScroll?.post { logScroll?.fullScroll(View.FOCUS_DOWN) }
         applyBusyUi()
         updateStatus()
@@ -800,12 +814,84 @@ class MainActivity : Activity() {
     private fun log(s: String) {
         ui.post {
             val sv = logScroll
-            // 只有当前已在底部时才自动跟随；用户上滚阅读历史时不会被打断
-            val stick = sv == null || !sv.canScrollVertically(1)
-            logBuf.append(now()).append("  ").append(s).append('\n')
+            // 由 ScrollView 的滚动监听维护 logAtBottom：位于底部时自动跟随；
+            // 用户上滚查看历史时暂停跟随，滚回底部后恢复。
+            val follow = logAtBottom
+            val line = now() + "  " + s + "\n"
+            logBuf.append(line)
+            if (logRunActive) logRunBuf.append(line)
             logView.text = logBuf.toString()
-            if (stick) sv?.post { sv.fullScroll(View.FOCUS_DOWN) }
+            if (follow) sv?.post { sv.fullScroll(View.FOCUS_DOWN) }
         }
+    }
+
+    // ---- 提权历史：保留最近 5 次提权记录（文件保存在 App 外部 files/history/，重启后仍在）----
+
+    private fun runHistoryFiles(): List<File> {
+        val dir = File(getExternalFilesDir(null), "history")
+        val arr = dir.listFiles { f -> f.isFile && f.name.startsWith("run-") && f.name.endsWith(".log") } ?: return emptyList()
+        return arr.sortedByDescending { it.name }
+    }
+
+    private fun saveRunHistory(ok: Boolean) {
+        if (!logRunActive) return
+        logRunActive = false
+        val text = logRunBuf.toString()
+        if (text.isBlank()) return
+        try {
+            val dir = File(getExternalFilesDir(null), "history").apply { mkdirs() }
+            val name = "run-${logRunStamp}-${logRunChain}-${if (ok) "OK" else "FAIL"}.log"
+            File(dir, name).writeText(text, Charsets.UTF_8)
+            runHistoryFiles().drop(5).forEach { runCatching { it.delete() } }
+        } catch (t: Throwable) { }
+    }
+
+    private fun loadLatestHistory() {
+        try {
+            if (logBuf.isNotEmpty()) return
+            val f = runHistoryFiles().firstOrNull() ?: return
+            val text = f.readText(Charsets.UTF_8)
+            if (text.isBlank()) return
+            logBuf.append(text)
+            logView.text = text
+            logAtBottom = true
+            logScroll?.post { logScroll?.fullScroll(View.FOCUS_DOWN) }
+        } catch (t: Throwable) { }
+    }
+
+    private fun showHistoryDialog() {
+        val files = runHistoryFiles()
+        if (files.isEmpty()) {
+            toast("暂无历史记录（提权记录会保留最近 5 次）")
+            return
+        }
+        val labels = files.map { f ->
+            val base = f.name.removePrefix("run-").removeSuffix(".log")
+            val p = base.split("-")
+            if (p.size >= 4) {
+                val d = p[0]; val tm = p[1]; val chain = p[2]; val res = p[3]
+                val resCn = if (res == "OK") "成功" else "失败"
+                val sizeStr = if (f.length() < 1024) "${f.length()} B" else "${f.length() / 1024} KB"
+                "${d.substring(0, 4)}-${d.substring(4, 6)}-${d.substring(6, 8)} ${tm.substring(0, 2)}:${tm.substring(2, 4)}:${tm.substring(4, 6)} · 链 $chain · $resCn · $sizeStr"
+            } else f.name
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("最近 ${files.size} 次提权记录（最多保留 5 次）")
+            .setItems(labels) { _, which ->
+                try {
+                    val text = files[which].readText(Charsets.UTF_8)
+                    logBuf.setLength(0)
+                    logBuf.append(text)
+                    logView.text = text
+                    logAtBottom = true
+                    logScroll?.post { logScroll?.fullScroll(View.FOCUS_DOWN) }
+                    toast("已载入历史日志：${files[which].name}")
+                } catch (t: Throwable) {
+                    toast("读取失败：${t.message}")
+                }
+            }
+            .setPositiveButton("关闭", null)
+            .show()
     }
 
     private fun applyBusyUi() {
@@ -1083,10 +1169,11 @@ class MainActivity : Activity() {
         busy = true
         busyMode = 2
         busyStartAt = SystemClock.elapsedRealtime()
-        logBuf.setLength(0)
-        logView.text = ""
+        logAtBottom = true
+        logScroll?.post { logScroll?.fullScroll(View.FOCUS_DOWN) }
         applyBusyUi()
         updateStatus()
+        if (logBuf.isNotEmpty()) log("")
         log("=== 清理提权痕迹 ===")
         Thread {
             try {
@@ -1169,10 +1256,15 @@ class MainActivity : Activity() {
         busyMode = 1
         busyStartAt = SystemClock.elapsedRealtime()
         busyChainLabel = "CVE-2026-$chain"
-        logBuf.setLength(0)
-        logView.text = ""
+        logRunActive = true
+        logRunBuf.setLength(0)
+        logRunChain = chain
+        logRunStamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        logAtBottom = true
+        logScroll?.post { logScroll?.fullScroll(View.FOCUS_DOWN) }
         applyBusyUi()
         updateStatus()
+        if (logBuf.isNotEmpty()) log("")
         log("=== 开始：链 $chain / ${if (flavor == 0) "KernelSU 官方 3.3.2" else "SukiSU Nova 3.0.0"} ===")
         pool.execute { runRoot(chain, flavor) }
     }
@@ -1223,10 +1315,12 @@ class MainActivity : Activity() {
             log("异常：${t.javaClass.simpleName}: ${t.message}")
         } finally {
             if (ok) log("=== 完成 ===")
+            val runOk = ok
             busy = false
             busyMode = 0
             lastProbeAt = 0
             ui.post {
+                saveRunHistory(runOk)
                 applyBusyUi()
                 updateStatus()
             }
