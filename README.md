@@ -22,8 +22,8 @@ HesRoot 是一款面向 **HONOR WIN Pad（HES-W00，Android 16 / 11.0.0.130，�
 
 | chain | 说明 |
 | --- | --- |
-| **99491**（默认） | rootd 通道 + ko_patch + ksud late-load；可能短暂掉蓝牙 |
-| **53362** | CVE-2026-53362：IPv6 fraggap 15B 越界写 → sock_rmem_free 5 写；物理写 selinux_state → ko_patch → finit_module → 恢复 Enforcing |
+| **53362**（默认） | CVE-2026-53362：IPv6 fraggap 15B 越界写 → sock_rmem_free 5 写；物理写 selinux_state → ko_patch → finit_module → 恢复 Enforcing；干净 boot 实测 7/7、0 panic |
+| **99491** | rootd 通道 + ko_patch + ksud late-load；可能短暂掉蓝牙 |
 | **53361** | CVE-2026-53361：AF_UNIX GC 失步 → pipe_buffers order-2 UAF → 任意物理读写 → tracefs 捕获 cred 并直接 patch；物理写 selinux_state 1→0 → ko_patch → finit_module → 恢复 Enforcing=1；步骤较多、偶发需重试 |
 | 143466 | CVE-2026-143466：IPV6_ADDRFORM 遗留 pinet6 UAF；未命中可安全重试；成功后勿杀 `x143466` |
 | 99233 | HyperBreak：tracefs fake-ring 写 cred + UMH finit_module（HWP240yes 默认链） |
@@ -47,8 +47,10 @@ HesRoot 是一款面向 **HONOR WIN Pad（HES-W00，Android 16 / 11.0.0.130，�
 
 - 深色卡片 UI（渐变背景 / 圆角卡片 / chip 状态 / 彩色主按钮）+ **横屏双栏**（左控制、右日志）
 - 提权链磁贴按实测成功率排序，常用 3 条外收进「更多方案」
-- 链说明与「⚠ 缺点」提示、确认弹窗、实时日志（500ms 状态刷新）
-- 来源 / 关于卡片：源码链接、方案致谢、许可证
+- 链说明与「⚠ 缺点」独立提示面板、确认弹窗、实时日志（500ms 状态刷新）
+- **日志区**：自动跟随底部（向上翻看历史时不会被打断）；支持长按选择、**复制日志**、**保存日志**（保存到 App 外部目录并给出 `adb pull` 命令）；修复横屏滚动
+- **提权中/清理中**：主按钮与状态卡实时显示已用时长；自动锁定通道 / 管理器 / 提权链与次要按钮，防误操作
+- 状态卡三格（授权通道 / SELinux / 开机时长）常显；「来源 / 关于」可折叠（默认收起）
 - 不支持 Shizuku 时提供下载入口；无 shell 通道时提示并复制 adb 启动命令
 
 ## 兼容性
@@ -56,11 +58,11 @@ HesRoot 是一款面向 **HONOR WIN Pad（HES-W00，Android 16 / 11.0.0.130，�
 - 设备：**HONOR WIN Pad HES-W00**（11.0.0.130 / SP6C00E126R102P2）
 - 内核：`6.12.81-android16-6-g890797cbdad4-abogki586174351-4k`（`chain.sh` 校验完整内核串，其他内核拒绝执行）
 - 管理器：KernelSU 3.3.2 / SukiSU Nova 3.0.0
+- 默认提权链：**CVE-2026-53362**（干净 boot 实测 7/7、0 panic）；常用前 3 条为 53362 / 99491 / 143466
 - 已在本机干净 boot 实测成功：`99491`、`99233`、`99235`、`143466`、`97935`、`99490`、`hoc`、`53362`、`53361`
 - `143204` 未命中时会导致设备重启，不推荐
-- `53362`：干净 boot 实测 7/7、0 panic
 - `53361`：干净 boot 下 CLI 与 App UI 均实测全链成功（`uid 2000 → root → su uid=0 / u:r:ksu:s0`，管理器识别成功）；Step9 轮转命中为概率性，未命中会安全失败并要求重启
-- 已知问题：`hoc` 使用的 LKM 与官方管理器版本不完全匹配（显示「需要更新内核」）；横屏时日志区滚动不顺畅
+- 已知问题：`hoc` 使用的 LKM 与官方管理器版本不完全匹配（显示「需要更新内核」）
 
 ## 用法
 
@@ -68,8 +70,9 @@ HesRoot 是一款面向 **HONOR WIN Pad（HES-W00，Android 16 / 11.0.0.130，�
 2. 启动 shell 通道（二选一，每次开机一次）：
    - **adb**：`adb shell sh /sdcard/Android/data/com.hesroot.winpad/files/start.sh`（App 内可点「复制 adb 启动命令」）
    - **Shizuku**：安装 Shizuku 并启动服务 → App 内点「获取 Shizuku 权限」授权
-3. 选管理器 → 选链（默认 99491）→ 点「一键提权」→ 按提示确认 → 等日志完成。
+3. 选管理器 → 选链（默认 53362；其它链在「更多方案」）→ 点「一键提权」→ 按提示确认 → 等日志完成。
 4. 成功判据：`KernelSU 内核模块已加载`、`su 验证通过（uid=0）`、管理器识别成功；打开所选管理器应显示「工作中」。
+5. 失败或需要反馈时，可点日志右上角「保存」导出日志（会显示 `adb pull` 命令），或「复制」全文。
 
 ## 安全提示与限制
 
