@@ -3,7 +3,7 @@
 # WinPad 提权链统一入口
 #
 # 用法：sh chain.sh <chain> <backend> <manager_pkg>
-#   chain   : 99233 | 99235 | 99490 | 143204 | 143466 | 99491
+#   chain   : 53361 | 53362 | 99233 | 99235 | 99490 | 143204 | 143466 | 97935 | 99491 | hoc
 #   backend : ksu | next | sukisu
 #
 # 三条 HyperBreak 线路（99233 / 99235 / 99490）都是「引擎自己用假 cred 调
@@ -136,6 +136,45 @@ elif [ "$CHAIN" = "143466" ]; then
   say "符号表：$(wc -l < "$KSU/syms.txt" 2>/dev/null) 条（按驱动未定义符号筛选）"
   say "提权链 143466（IPV6_ADDRFORM 遗留 pinet6 UAF；未命中自动重试，成功后挂起进程不可强杀）"
   sh "$HB/cve143466/cve143466-run.sh" "$MGR_PKG"
+  RC=$?
+elif [ "$CHAIN" = "53362" ]; then
+  # ------------------------------------------------------------
+  # 53362：CVE-2026-53362（IPv6 fraggap 15B 越界写 → sock_rmem_free 5 写）
+  #   exp53362 自己泄漏 slide/cred/pfn、触发、5 写（caps + selinux_state）、
+  #   ko_patch、finit_module；退出即释放（不挂起进程）。
+  # ------------------------------------------------------------
+  HB_KERNEL=6.12.81-android16-6-g890797cbdad4-abogki586174351-4k
+  [ "$KERNEL" = "$HB_KERNEL" ] || fail "提权链 $CHAIN 只适配内核 $HB_KERNEL，本机为 $KERNEL"
+  [ -x "$HB/cve53362/cve53362-run.sh" ] || fail "套件不完整：缺少 cve53362-run.sh"
+  [ -x "$HB/cve53362/exp53362" ] || fail "套件不完整：缺少 exp53362"
+  [ -x "$KSU/ko_patch" ] || fail "套件不完整：缺少 ko_patch"
+  say "管理器后端：$MGR（驱动只认 $MGR_PKG）"
+  say "内核 $TOKEN（$KERNEL）"
+  say "用户态 ksud：$("$KSU/ksud" -V 2>/dev/null | head -1)"
+  say "符号表：$(wc -l < "$KSU/syms.txt" 2>/dev/null) 条（按驱动未定义符号筛选）"
+  say "提权链 53362（IPv6 fraggap 越界写 → sock_rmem_free 5 写；干净 boot 实测 7/7）"
+  sh "$HB/cve53362/cve53362-run.sh" "$MGR_PKG"
+  RC=$?
+elif [ "$CHAIN" = "53361" ]; then
+  # ------------------------------------------------------------
+  # 53361：CVE-2026-53361（AF_UNIX GC 失步 → pipe_buffers UAF → cred 直改）
+  #   exp53361 --handoff 单文件完成：泄漏 slide、UAF 任意物理读写、
+  #   tracefs 捕获并直接 patch 当前 cred、物理写 selinux_state 1→0、
+  #   ko_patch、finit_module、恢复 enforcing=1。
+  #   成功后保留 2 个 root keepalive 子进程（重启清理）。
+  #   释放管道之后的 Step9 轮转失败须重启后再试（写 REBOOT_REQUIRED=1）。
+  # ------------------------------------------------------------
+  HB_KERNEL=6.12.81-android16-6-g890797cbdad4-abogki586174351-4k
+  [ "$KERNEL" = "$HB_KERNEL" ] || fail "提权链 $CHAIN 只适配内核 $HB_KERNEL，本机为 $KERNEL"
+  [ -x "$HB/cve53361/cve53361-run.sh" ] || fail "套件不完整：缺少 cve53361-run.sh"
+  [ -x "$HB/cve53361/exp53361" ] || fail "套件不完整：缺少 exp53361"
+  [ -x "$KSU/ko_patch" ] || fail "套件不完整：缺少 ko_patch"
+  say "管理器后端：$MGR（驱动只认 $MGR_PKG）"
+  say "内核 $TOKEN（$KERNEL）"
+  say "用户态 ksud：$("$KSU/ksud" -V 2>/dev/null | head -1)"
+  say "符号表：$(wc -l < "$KSU/syms.txt" 2>/dev/null) 条（按驱动未定义符号筛选）"
+  say "提权链 53361（AF_UNIX GC 失步 → pipe_buffers UAF → cred 直改；干净 boot 实测通过）"
+  sh "$HB/cve53361/cve53361-run.sh" "$MGR_PKG" "$BACKEND"
   RC=$?
 elif [ "$CHAIN" = "97935" ]; then
   # ------------------------------------------------------------

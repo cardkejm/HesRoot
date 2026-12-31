@@ -69,6 +69,8 @@ class MainActivity : Activity() {
         const val ID_CHAIN_143204 = 2006
         const val ID_CHAIN_97935 = 2007
         const val ID_CHAIN_HOC = 2008
+        const val ID_CHAIN_53362 = 2009
+        const val ID_CHAIN_53361 = 2010
         const val SHIZUKU_REQ = 4242
         const val LOG_HINT = "就绪。先启动 shell 服务（adb start.sh 或 Shizuku 授权），再点「一键提权」。\n"
 
@@ -121,7 +123,7 @@ class MainActivity : Activity() {
 
     private data class ChainOpt(val id: Int, val code: String, val label: String, val tag: String, val desc: String, val con: String)
 
-    // 按本机实测成功率排序（99491 多次全成；143466 2/2；其余各 1/1；143204 0/1）
+    // 按本机实测成功率排序（99491 多次全成；143466 2/2；53362 干净 boot 7/7；53361 干净 boot 实测通过；其余各 1/1；143204 0/1）
     private val chainOpts = listOf(
         ChainOpt(ID_CHAIN_99491, "99491", "CVE-2026-99491", "rootd 通道 · 最稳",
             "rootd 通道 · 30-60 秒 · 本机实测多次成功 · 可能短暂掉蓝牙",
@@ -129,6 +131,12 @@ class MainActivity : Activity() {
         ChainOpt(ID_CHAIN_143466, "143466", "CVE-2026-143466", "pinet6 UAF · 快",
             "IPV6_ADDRFORM UAF · 实测 2/2 · 未命中可安全重试 · 成功后勿杀进程",
             "成功后 x143466 挂起持 fd 不能杀；未命中要重试"),
+        ChainOpt(ID_CHAIN_53362, "53362", "CVE-2026-53362", "IPv6 fraggap · 稳",
+            "IPv6 fraggap 15B 越界写 → sock_rmem_free 5 写 · 干净 boot 实测 7/7 · 0 panic",
+            "只改本进程 cred 与 selinux_state（enforce 临时 0 后恢复 1）；退出即失效"),
+        ChainOpt(ID_CHAIN_53361, "53361", "CVE-2026-53361", "unix GC UAF · 需重试",
+            "AF_UNIX GC 失步 → pipe_buffers UAF → cred 直改 · 干净 boot 实测通过 · 可能需 1~3 次尝试",
+            "释放管道后轮转失败须重启再试；成功后保留 2 个 root keepalive 进程（重启清理）"),
         ChainOpt(ID_CHAIN_99233, "99233", "CVE-2026-99233", "tracefs fake-ring",
             "tracefs fake-ring 写 cred + UMH finit_module · 实测 1/1 · HWP240yes 默认",
             "失败/中断要重启设备；会改写 cred 与 tracefs 状态"),
@@ -563,6 +571,8 @@ class MainActivity : Activity() {
         c.addView(tv("方案来源 / 致谢", 12f, cMuted))
         c.addView(tv(
             "• 99491（rootd）、143466：HWP240yes（mingyu0401）、hnubl（@hawyn）\n" +
+                "• 53361：kernelctf 通用 AF_UNIX GC 利用（Honor HES-W00 移植）\n" +
+                "• 53362：AwesomeHyper（OnePlus 原链，Honor HES-W00 移植）\n" +
                 "• 99233 / 99235 / 99490：HyperBreak（@青木信史）\n" +
                 "• 97935：fvhfn-ai（CVE-2026-97935 + CVE-2026-99163）\n" +
                 "• hoc（HOneClick 125）：superboyyy/HOneClick（exp125 / 99491-125）\n" +
@@ -1009,12 +1019,16 @@ class MainActivity : Activity() {
         val flavor = if (selManagerId == ID_MANAGER_SUKISU) 1 else 0
         val opt = chainOpts.firstOrNull { it.id == selChainId } ?: chainOpts[1]
 
-        if (opt.code == "143204" || opt.code == "97935") {
+        if (opt.code == "143204" || opt.code == "97935" || opt.code == "53361") {
             val bootSec = android.os.SystemClock.elapsedRealtime() / 1000
             val msg = if (opt.code == "143204") {
                 "143204 的竞态对时序敏感（开机 120 秒内 / CPU 繁忙时更容易未命中）。当前开机 ${bootSec} 秒" +
                     (if (bootSec < 120) "（⚠ 建议等 ≥120 秒）" else "（已 ≥120 秒）") + "。\n" +
                     "未命中会保留隔离进程 —— 本次开机不能再试，必须手动重启设备；请不要强杀 cve143204 进程。\n\n仍要执行吗？"
+            } else if (opt.code == "53361") {
+                "53361 依赖 AF_UNIX GC 竞态：未命中会自动重试；一旦在释放管道后的 Step9 轮转未命中，" +
+                    "本次开机就不能再试，必须手动重启设备（请不要强杀 exp53361 进程）。\n" +
+                    "成功后会在后台保留 2 个 root keepalive 进程，重启即清理。\n\n仍要执行吗？"
             } else {
                 "97935 一旦触发 S1，本次开机就不可重复执行；失败后须手动重启设备，且请勿强杀 cve97935 进程。\n\n仍要执行吗？"
             }
@@ -1110,7 +1124,7 @@ class MainActivity : Activity() {
         val sb = StringBuilder()
         sb.append("rm -rf /data/local/tmp/winpad-ksu /data/local/tmp/winpad-hb /data/local/tmp/hnubl-99491 /data/local/tmp/hesroot; ")
         sb.append("mkdir -p /data/local/tmp/winpad-ksu /data/local/tmp/winpad-hb /data/local/tmp/hnubl-99491 /data/local/tmp/hesroot; ")
-        // 整目录拷贝：winpad-hb = 全部提权链（143466 / 99233 / 99235 / 99490 / 143204 / 97935）
+        // 整目录拷贝：winpad-hb = 全部提权链（143466 / 53362 / 53361 / 99233 / 99235 / 99490 / 143204 / 97935）
         sb.append("cp -rf '$s/kit/chains/.' /data/local/tmp/winpad-hb/ || echo CPFAIL:chains; ")
         // hnubl-99491 = 99491 rootd 通道（flow.sh / exp / su / kernels）
         sb.append("cp -rf '$s/kit/chain/.' /data/local/tmp/hnubl-99491/ || echo CPFAIL:99491; ")

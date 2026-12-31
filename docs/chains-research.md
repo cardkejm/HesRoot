@@ -89,7 +89,7 @@
 
 ### 3.4 其它（仅记录，未深挖）
 
-- **CVE-2026-53361**：ExtractKit / HonorTempRoot 里目前只适配 g142（6.12.58），**不适用** g890797。
+- **CVE-2026-53361**：ExtractKit / HonorTempRoot 原版只适配 g142（6.12.58），原本不适用 g890797；**本仓库 v1.6.0 已基于 kernelctf 通用链完成 HES-W00（g890797cbdad4）移植，并在干净 boot 上实测通过**（链资产 `app/src/main/assets/kit/chains/cve53361/`；移植报告与 exploit 源码见 `docs/cve53361/`）。
 - **CVE-2026-98260**：ExtractKit 有，但 HWP240yes 没有把它列进 HES-W00 六链；无 HES 适配记录。
 - **CVE-2026-98937**：perf_event_open callchain 的 KASLR slide 泄漏（ExtractKit 拿来用）。
 - **CVE-2026-64560**：6.18.21（Magic9 Pro Max）才见。
