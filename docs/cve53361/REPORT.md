@@ -5,7 +5,7 @@
 - 起点：`adb shell` / HesRoot 内置 shell 通道，uid 2000，`u:r:shell:s0`，SELinux Enforcing，干净 boot（kernelsu=0、`/system/bin/su` 不存在）
 - 结果：**成功并已验证**。干净 boot 上从 uid 2000 提权到 `uid=0`（`CapEff/CapPrm/CapBnd=0x1ffffffffff`），随后完成管理器 handoff（物理写 `selinux_state.enforcing` 1→0 → `ko_patch` → 部署 `/data/adb/ksud`+模块+`su` 符号链接 → `finit_module(allow_shell=1)` → 恢复 enforcing=1 → `ksud install` → `su -c id` 返回 `uid=0(root)` / `u:r:ksu:s0`）。
 - 集成：已作为 **HesRoot v1.6.0** 的 `53361` 链接入（`chain.sh` + `MainActivity` + 资产 + README），并通过 **App UI 全链实测**（`FLOW_RESULT=OK`，`✓ 内核已认出管理器 (me.weishu.kernelsu)`）。
-- 源码：已推送到 https://github.com/cardkejm/HesRoot （commit `1d9f1dd`，`v1.6.0: add CVE-2026-53361 + CVE-2026-53362 chains`）。
+- 源码：已推送到 https://github.com/cardkejm/HesRoot （`1d9f1dd` v1.6.0 链集成 + `c9c98e0` docs/cve53361 报告/源码）。
 
 > 实验环境为自有/获授权设备；本链为内核内存利用，**不写分区、不解 BL**，重启即恢复。
 
@@ -245,10 +245,13 @@ UNX_SYNC_SPRAY_AT=600000 UNX_MAX_ATTEMPTS=300 UNX_TRACE_CPU=3
 ### 交付物（桌面）
 
 - `C:\Users\Administrator\Desktop\HesRoot-v1.6.0.apk`（49,918,331 B，SHA-256 `48bcd29d5e8e190618e5e31b923c4d98d337b5ca94d1e90de35ef0bc7751f83f`，versionCode 21 / versionName 1.6.0）
-- `C:\Users\Administrator\Desktop\HesRoot-src-v1.6.0.zip`（HesRoot 源码 + docs/cve53361 + 本报告）
+- `C:\Users\Administrator\Desktop\HesRoot-src-v1.6.0.zip`（52,115,318 B；HesRoot 全量源码 + docs/cve53361 + 本报告 + 证据）
+- `C:\Users\Administrator\Desktop\CVE-2026-53361-port-v1.6.0.zip`（2,194,286 B；exploit 源码/二进制/runner/日志/证据/截图）
 - `C:\Users\Administrator\Desktop\CVE-2026-53361-移植报告.md`（本文件副本）
-- 同一份 APK 也在 `E:\解锁\dist\HesRoot-v1.6.0.apk`。
-- GitHub：`cardkejm/HesRoot` `main` 分支 commit `1d9f1dd`（v1.6.0，含 53361/53362 链资产、chain.sh、MainActivity、README、docs）。
+- `C:\Users\Administrator\Desktop\HesRoot-v1.6.0-使用说明.txt`
+- `C:\Users\Administrator\Desktop\SHA256SUMS-HesRoot-v1.6.0.txt`（以上文件 SHA-256）
+- 同一份 APK/源码包也在 `E:\解锁\dist\`。
+- GitHub：`cardkejm/HesRoot` `main` 分支 commit `1d9f1dd`（v1.6.0 链集成）与 `c9c98e0`（docs/cve53361 报告+exploit 源码+成功截图）。
 
 ---
 
